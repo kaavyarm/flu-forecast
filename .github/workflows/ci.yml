@@ -1,0 +1,22 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest==9.1.1 ruff==0.12.4
+      - run: ruff check .
+      - run: python -m pytest -q
+      - name: Demo data matches the saved CDC copy
+        run: |
+          python fetch_data.py --offline
+          git diff --exit-code docs/admissions.json

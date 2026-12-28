@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flu Hospitalization Forecast</title>
+<meta name="description" content="Weekly flu hospital admissions for all 50 states, from CDC data. Forecast in progress.">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
+</head>
+<body><main>
+<h1>Flu Hospitalization Forecast</h1>
+<p class="muted">Weekly flu hospital admissions for all 50 states, from CDC data.</p>
+<p class="note"><b>In progress: there is no forecast here yet.</b> These charts show past reported admissions. Next comes a simple seasonal baseline, then a model tested on weeks it has never seen.</p>
+<p><label>Place<select id="place"></select></label></p>
+<div class="tiles" id="tiles"></div>
+<section class="card"><h2>This season and last</h2><p class="sub">New flu hospital admissions each week, August to July</p><div id="seasons"></div></section>
+<section class="card"><h2>Every week since February 2022</h2><p class="sub">New flu hospital admissions each week</p><div id="history"></div></section>
+<section class="card"><h2>Reading the data</h2><ul>
+<li>Counts are admissions with lab-confirmed flu, as reported by hospitals.</li>
+<li>Reporting was voluntary from May through October 2024, so those weeks may be too low.</li>
+<li>The CDC revises recent weeks as late reports arrive.</li></ul></section>
+<p class="muted">Source: <a href="https://data.cdc.gov/d/ua7e-t2fy">CDC National Healthcare Safety Network</a>. <a href="https://github.com/kaavyarm/flu-forecast">Code and roadmap on GitHub</a></p>
+</main>
+<script type="module">
+import { draw } from "./chart.js";
+const { weeks, places } = await (await fetch("admissions.json")).json();
+const STATE_NAMES = { AK:"Alaska",AL:"Alabama",AR:"Arkansas",AZ:"Arizona",CA:"California",CO:"Colorado",CT:"Connecticut",DE:"Delaware",FL:"Florida",GA:"Georgia",HI:"Hawaii",IA:"Iowa",ID:"Idaho",IL:"Illinois",IN:"Indiana",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",MA:"Massachusetts",MD:"Maryland",ME:"Maine",MI:"Michigan",MN:"Minnesota",MO:"Missouri",MS:"Mississippi",MT:"Montana",NC:"North Carolina",ND:"North Dakota",NE:"Nebraska",NH:"New Hampshire",NJ:"New Jersey",NM:"New Mexico",NV:"Nevada",NY:"New York",OH:"Ohio",OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",SC:"South Carolina",SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",VA:"Virginia",VT:"Vermont",WA:"Washington",WI:"Wisconsin",WV:"West Virginia",WY:"Wyoming" };
+const pick = document.querySelector("#place");
+pick.add(new Option("United States", "USA"));
+Object.entries(STATE_NAMES).sort((a, b) => a[1].localeCompare(b[1])).forEach(([k, v]) => pick.add(new Option(v, k)));
+const day = (w, o) => new Date(`${w}T12:00`).toLocaleDateString("en-US", o);
+const add = (parent, tag, text) => { const n = document.createElement(tag); n.textContent = text; parent.append(n); return n; };
+
+const latest = weeks.length - 1;
+const [ly, lm] = weeks[latest].split("-").map(Number);
+const year = lm >= 8 ? ly : ly - 1;
+const startOf = (y) => weeks.findIndex((w) => w >= `${y}-08-01`);
+const seasonName = (y) => `${y}-${String(y + 1).slice(2)}`;
+
+function render() {
+  const v = places[pick.value];
+  const now = startOf(year), before = startOf(year - 1);
+  const slots = [...Array(52).keys()];
+  const at = (i, end) => (i <= end ? v[i] : null);
+  const tiles = document.querySelector("#tiles");
+  tiles.replaceChildren();
+  const lastSeason = v.slice(before, now).filter((n) => n != null);
+  const show = (n) => (n == null ? "No data" : n.toLocaleString("en-US"));
+  for (const [value, label] of [[show(v[latest]), `Admissions, week ending ${day(weeks[latest], { month: "short", day: "numeric" })}`], [show(v[latest - 1]), "The week before"], [show(v[before + (latest - now)]), "Same week last season"], [show(lastSeason.length ? Math.max(...lastSeason) : null), "Last season's highest week"]]) {
+    const t = add(tiles, "div", ""); t.className = "tile"; add(t, "b", value); add(t, "span", label);
+  }
+  const place = pick.selectedOptions[0].text;
+  draw(document.querySelector("#seasons"), { type: "line", title: `Weekly flu admissions, ${place}, this season and last`, labels: slots.map((s) => day(weeks[before + s], { month: "short", day: "numeric" })), series: [{ name: `${seasonName(year)} (this season)`, values: slots.map((s) => at(now + s, latest)) }, { name: seasonName(year - 1), values: slots.map((s) => at(before + s, now - 1)) }] });
+  draw(document.querySelector("#history"), { type: "line", title: `Weekly flu admissions since February 2022, ${place}`, labels: weeks.map((w) => day(w, { month: "short", day: "numeric", year: "numeric" })), series: [{ name: "Admissions", values: v }] });
+}
+pick.addEventListener("change", render);
+render();
+let width = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; render(); } });
+</script></body></html>
